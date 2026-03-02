@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SCHD 杜邦与历史回归估值模型 V2</title>
+    <title>SCHD 杜邦与历史回归估值模型 V3</title>
     <style>
         :root {
             --bg-color: #121212; --card-bg: #1e1e1e; --text-color: #e0e0e0;
@@ -47,8 +47,8 @@
 
 <div class="container">
     <header>
-        <h1>🇺🇸 SCHD 杜邦与历史回归估值模型 <span class="version-badge">V2 历史锚点版</span></h1>
-        <p style="color:#aaa; font-size: 0.9rem;">结合十年历史均值，寻找估值黄金坑</p>
+        <h1>🇺🇸 SCHD 杜邦与历史回归估值模型 <span class="version-badge">V3 拆股修正版</span></h1>
+        <p style="color:#aaa; font-size: 0.9rem;">贴合 3:1 拆股后的最新盘面数据</p>
     </header>
 
     <div class="section-title">🏛️ 十年历史均值锚点 (Mean Reversion)</div>
@@ -58,12 +58,12 @@
             <input type="number" id="in_hist_pe" value="15.5" step="0.1" oninput="calculate()">
         </div>
         <div class="control-group">
-            <label>📜 历史平均 ROE (%)</label>
-            <input type="number" id="in_hist_roe" value="24.0" step="0.1" oninput="calculate()">
-        </div>
-        <div class="control-group">
             <label>📜 历史极度恐慌 PE (底线)</label>
             <input type="number" id="in_panic_pe" value="13.0" step="0.1" oninput="calculate()" title="例如2020疫情熔断底">
+        </div>
+        <div class="control-group">
+            <label>🏦 你的股息税率 (%)</label>
+            <input type="number" id="in_tax" value="10" step="1" oninput="calculate()">
         </div>
     </div>
 
@@ -81,140 +81,15 @@
             <label>💵 当前股息率 (税前) %</label>
             <input type="number" id="in_base_yield" value="3.40" step="0.1" oninput="calculate()">
         </div>
-        <div class="control-group">
-            <label>🏦 你的股息税率 (%)</label>
-            <input type="number" id="in_tax" value="10" step="1" oninput="calculate()">
-        </div>
     </div>
 
     <div class="section-title">📉 市场环境模拟 (日常盯盘)</div>
     <div class="controls-grid market">
         <div class="control-group">
             <label>🎛️ 模拟市价 (USD)</label>
-            <input type="number" id="in_price" value="82.00" step="0.1" oninput="calculate()">
-            <input type="range" id="slide_price" min="50" max="100" value="82.0" step="0.1" oninput="sync('slide_price', 'in_price')">
+            <input type="number" id="in_price" value="31.77" step="0.1" oninput="calculate()">
+            <input type="range" id="slide_price" min="20" max="45" value="31.77" step="0.1" oninput="sync('slide_price', 'in_price')">
         </div>
         <div class="control-group">
             <label>🎯 首年税后股息底线 (%)</label>
-            <input type="number" id="in_target_yield" value="3.5" step="0.1" oninput="calculate()">
-        </div>
-    </div>
-
-    <div class="metrics-grid">
-        <div class="card highlight">
-            <h3>内生股息增长率 (CAGR)</h3>
-            <div class="metric" id="out_growth">0.0%</div>
-            <div class="metric-sub">基于当前 ROE 推导</div>
-        </div>
-        <div class="card history-card">
-            <h3>十年均值回归价 (合理价)</h3>
-            <div class="metric" id="out_fair_price">$ 0.00</div>
-            <div class="metric-sub">对应历史 PE: <span id="out_hist_pe_disp">0.0</span></div>
-        </div>
-        <div class="card history-card">
-            <h3>极端恐慌抄底价 (黄金坑)</h3>
-            <div class="metric" id="out_panic_price">$ 0.00</div>
-            <div class="metric-sub">对应恐慌 PE: <span id="out_panic_pe_disp">0.0</span></div>
-        </div>
-        <div class="card" id="card_current">
-            <h3>当前模拟市价 PE</h3>
-            <div class="metric" id="out_sim_pe" style="color:var(--accent-light);">0.0</div>
-            <div class="metric-sub">税后股息率: <span id="out_sim_post_yield">0.0%</span></div>
-        </div>
-    </div>
-
-    <div class="status-box" id="action_box">
-        <div class="light" id="status_light"></div>
-        <div>
-            <h2 style="margin: 0 0 5px 0;" id="action_title">计算中...</h2>
-            <p style="margin: 0; color: #aaa;" id="action_desc">请调整参数</p>
-        </div>
-    </div>
-
-</div>
-
-<script>
-    function sync(sourceId, targetId) {
-        document.getElementById(targetId).value = document.getElementById(sourceId).value;
-        calculate();
-    }
-
-    function calculate() {
-        // 历史参数
-        let histPe = parseFloat(document.getElementById('in_hist_pe').value);
-        let panicPe = parseFloat(document.getElementById('in_panic_pe').value);
-        
-        // 财报参数
-        let basePe = parseFloat(document.getElementById('in_base_pe').value);
-        let baseRoe = parseFloat(document.getElementById('in_base_roe').value) / 100;
-        let baseYield = parseFloat(document.getElementById('in_base_yield').value) / 100;
-        let taxRate = parseFloat(document.getElementById('in_tax').value) / 100;
-        
-        // 市场参数
-        let simPrice = parseFloat(document.getElementById('in_price').value);
-        let targetPostYield = parseFloat(document.getElementById('in_target_yield').value) / 100;
-
-        // 1. 基础 EPS 和 分红推导 (锚定官方数据的基准面)
-        // 假设官方数据对应的基准价格是 82 附近（只是为了算出每股净利润和分红的绝对值）
-        // 真实情况可以通过 股价/PE 得到 EPS
-        let referencePrice = 82.00; // 作为基准锚定点
-        let eps = referencePrice / basePe; 
-        let baseDiv = referencePrice * baseYield; 
-
-        // 2. 增长率推导 (杜邦分析)
-        let payoutRatio = basePe * baseYield;
-        if(payoutRatio > 1) payoutRatio = 1;
-        let sustainableGrowth = baseRoe * (1 - payoutRatio);
-
-        // 3. 模拟市价下的动态数据
-        let simPe = simPrice / eps;
-        let simPreYield = baseDiv / simPrice;
-        let simPostYield = simPreYield * (1 - taxRate);
-
-        // 4. 历史均值回归价格推演
-        let fairPrice = eps * histPe;
-        let panicPrice = eps * panicPe;
-
-        // 更新 UI
-        document.getElementById('out_growth').innerText = (sustainableGrowth * 100).toFixed(2) + "%";
-        document.getElementById('out_fair_price').innerText = "$ " + fairPrice.toFixed(2);
-        document.getElementById('out_panic_price').innerText = "$ " + panicPrice.toFixed(2);
-        document.getElementById('out_hist_pe_disp').innerText = histPe.toFixed(1);
-        document.getElementById('out_panic_pe_disp').innerText = panicPe.toFixed(1);
-        document.getElementById('out_sim_pe').innerText = simPe.toFixed(2);
-        document.getElementById('out_sim_post_yield').innerText = (simPostYield * 100).toFixed(2) + "%";
-
-        // 红绿灯逻辑 (基于估值回归)
-        let light = document.getElementById('status_light');
-        let title = document.getElementById('action_title');
-        let desc = document.getElementById('action_desc');
-        let cardCurrent = document.getElementById('card_current');
-
-        if (simPe <= panicPe) {
-            light.style.backgroundColor = "var(--green)"; light.style.color = "var(--green)";
-            title.innerText = "🟢 极度恐慌底：砸锅卖铁全仓买入";
-            desc.innerText = `当前 PE (${simPe.toFixed(1)}) 已跌至十年历史最低极值附近，这是市场白送的黄金坑。`;
-            cardCurrent.style.borderTopColor = "var(--green)";
-        } else if (simPe <= histPe) { 
-            light.style.backgroundColor = "var(--green)"; light.style.color = "var(--green)";
-            title.innerText = "🟢 合理偏低区：非常安全的建仓点";
-            desc.innerText = `当前 PE (${simPe.toFixed(1)}) 低于十年平均中枢 (${histPe})，具备均值回归的向上弹性，可果断建仓。`;
-            cardCurrent.style.borderTopColor = "var(--green)";
-        } else if (simPe <= basePe) {
-            light.style.backgroundColor = "var(--yellow)"; light.style.color = "var(--yellow)";
-            title.innerText = "🟡 估值中性略贵：适合定投";
-            desc.innerText = `当前处于历史中高位区域，虽然不便宜，但依靠高 ROE 的复利，可以小额定投平摊成本。`;
-            cardCurrent.style.borderTopColor = "var(--yellow)";
-        } else {
-            light.style.backgroundColor = "var(--red)"; light.style.color = "var(--red)";
-            title.innerText = "🔴 严重高估区：情绪过热，停止买入";
-            desc.innerText = `当前 PE (${simPe.toFixed(1)}) 严重透支未来业绩，均值回归的向下杀伤力极大，建议空仓等待。`;
-            cardCurrent.style.borderTopColor = "var(--red)";
-        }
-    }
-
-    window.onload = calculate;
-</script>
-
-</body>
-</html>
+            <input type="number" id="in_target_yield" value
